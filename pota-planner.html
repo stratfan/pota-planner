@@ -142,6 +142,82 @@ function geocode(input) {
   return null;
 }
 POTA.geocode = geocode;
+
+// --- CSV parsing (tolerant of pota.app export variations) ---
+const REF_RE = /\b([A-Z]{1,2}-\d{4,5})\b/;
+
+function parseCsvLine(line) {
+  const out = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQ) {
+      if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += c;
+    }
+    else if (c === '"') inQ = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+function parseParkRefs(text) {
+  const lines = (text || '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const header = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
+  const refCol = header.findIndex(h => h.includes('reference'));
+  const nameCol = header.findIndex(h => h === 'name' || h.includes('park name') || h === 'park');
+  const seen = new Set(); const out = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseCsvLine(lines[i]);
+    let ref = null;
+    if (refCol >= 0 && cells[refCol]) {
+      const m = cells[refCol].trim().toUpperCase().match(REF_RE);
+      if (m) ref = m[1];
+    }
+    if (!ref) {
+      const m = lines[i].toUpperCase().match(REF_RE);
+      if (m) ref = m[1];
+    }
+    if (ref && !seen.has(ref)) {
+      seen.add(ref);
+      out.push({ ref, name: nameCol >= 0 ? (cells[nameCol] || '').trim() : '' });
+    }
+  }
+  return out;
+}
+
+function parseParkDb(text) {
+  const lines = (text || '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const header = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
+  const iRef = header.findIndex(h => h.includes('reference'));
+  const iName = header.findIndex(h => h === 'name');
+  const iLat = header.findIndex(h => h.startsWith('lat'));
+  const iLon = header.findIndex(h => h.startsWith('lon'));
+  const iActive = header.findIndex(h => h === 'active');
+  const iActs = header.findIndex(h => h.includes('activation'));
+  const iLoc = header.findIndex(h => h.includes('locationdesc'));
+  if (iRef < 0 || iLat < 0 || iLon < 0) return [];
+  const out = [];
+  for (let i = 1; i < lines.length; i++) {
+    const c = parseCsvLine(lines[i]);
+    const m = (c[iRef] || '').trim().toUpperCase().match(REF_RE);
+    const lat = parseFloat(c[iLat]), lon = parseFloat(c[iLon]);
+    if (!m || !isFinite(lat) || !isFinite(lon)) continue;
+    if (iActive >= 0 && (c[iActive] || '').trim() === '0') continue;
+    out.push({
+      ref: m[1], name: (c[iName] || '').trim(), lat, lon,
+      activations: iActs >= 0 ? (parseInt(c[iActs], 10) || 0) : null,
+      loc: iLoc >= 0 ? (c[iLoc] || '').trim() : ''
+    });
+  }
+  return out;
+}
+POTA.parseCsvLine = parseCsvLine;
+POTA.parseParkRefs = parseParkRefs;
+POTA.parseParkDb = parseParkDb;
 // @LOGIC-END
 // Browser-only wiring goes below this line (Tasks 7–8).
 </script>
