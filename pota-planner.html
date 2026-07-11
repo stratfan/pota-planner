@@ -6,13 +6,132 @@
 <title>POTA Road Trip Planner</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* styles added in Task 7 */
-body{font-family:Inter,system-ui,sans-serif;margin:0 auto;max-width:880px;padding:16px}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1a202c;--mut:#64748b;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--line:#e2e8f0}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+.wrap{max-width:880px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:.2rem 0}
+h2{font-size:1.05rem;margin:0 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+label{display:block;font-weight:600;font-size:.85rem;margin:.6rem 0 .2rem}
+input[type=text],input[type=datetime-local],input[type=number],textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+input[type=range]{width:100%}
+textarea{min-height:90px}
+.hint{color:var(--mut);font-size:.8rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+button{font:inherit;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;background:var(--acc);color:#fff}
+button.ghost{background:#eef2ff;color:var(--acc)}
+button.danger{background:#fee2e2;color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mut);cursor:pointer;margin:6px 0}
+.drop.ok{border-color:var(--ok);color:var(--ok)}
+.badge{display:inline-block;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;margin-right:6px}
+.b-need{background:#fee2e2;color:var(--bad)}.b-act{background:#dcfce7;color:var(--ok)}
+.b-hunt{background:#fef3c7;color:var(--warn)}.b-flag{background:#f1f5f9;color:var(--mut)}
+.dist-g{color:var(--ok)}.dist-y{color:var(--warn)}.dist-x{color:var(--mut)}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.card.off{opacity:.5}
+.tabs button{background:#eef2ff;color:var(--acc);margin:0 6px 6px 0;padding:6px 12px}
+.tabs button.on{background:var(--acc);color:#fff}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:.9rem;color:var(--mut);margin:6px 0}
+.banner{background:#eef2ff;border:1px solid var(--acc);border-radius:10px;padding:12px;margin:14px 0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.dayhead{margin:16px 0 4px;font-weight:700}
+.err{color:var(--bad);font-size:.85rem}
+.ok-msg{color:var(--ok);font-size:.85rem}
+a{color:var(--acc)}
 </style>
 </head>
 <body>
+<div class="wrap">
 <h1>POTA Road Trip Planner</h1>
-<p id="placeholder">UI arrives in Task 7.</p>
+<p class="hint">Plan Parks on the Air activations along a driving route. All data stays in your browser.
+Saved sessions are tied to this file's location — moving or renaming the file starts fresh.</p>
+
+<div class="banner" id="restoreBanner" hidden>
+  <span id="restoreText"></span>
+  <span><button id="btnRestore">Restore</button> <button class="ghost" id="btnFresh">Start Fresh</button></span>
+</div>
+
+<section id="secRoute">
+  <h2>1. Route &amp; preferences</h2>
+  <div class="grid2">
+    <div><label for="inOrigin">Start location</label>
+      <input type="text" id="inOrigin" placeholder="Greystone, AL">
+      <div class="hint">"City, ST", "City, State Name", or "lat, lon"</div></div>
+    <div><label for="inDest">Destination</label>
+      <input type="text" id="inDest" placeholder="Mobile, AL"></div>
+  </div>
+  <div class="grid2">
+    <div><label for="inDepart">Departure</label><input type="datetime-local" id="inDepart"></div>
+    <div><label for="inDwell">Minutes per activation</label><input type="number" id="inDwell" value="60" min="15" step="15"></div>
+  </div>
+  <div class="grid2">
+    <div><label for="inMaxH">Max hours per day</label><input type="number" id="inMaxH" value="8" min="2" max="16" step="0.5"></div>
+    <div><label for="inDetour">Max detour: <span id="detourVal">15 mi</span></label>
+      <input type="range" id="inDetour" min="5" max="50" value="15"></div>
+  </div>
+</section>
+
+<section id="secUploads">
+  <h2>2. Your POTA data</h2>
+  <label>Activated parks (required)</label>
+  <div class="hint">Log into pota.app → click your callsign → My Stats → Export CSV → download <strong>activator_parks.csv</strong></div>
+  <div class="drop" id="dropAct">Drop activator_parks.csv here or click to browse</div>
+  <input type="file" id="fileAct" accept=".csv,text/csv" hidden>
+  <div class="hint" id="actStatus"></div>
+
+  <label>Hunted parks (optional)</label>
+  <div class="hint">Same page → export <strong>hunter_parks.csv</strong></div>
+  <div class="drop" id="dropHunt">Drop hunter_parks.csv here or click to browse</div>
+  <input type="file" id="fileHunt" accept=".csv,text/csv" hidden>
+  <div class="hint" id="huntStatus"></div>
+
+  <label>Full POTA park database (required)</label>
+  <div class="hint">Download from <a href="https://pota.app/all_parks_ext.csv" target="_blank" rel="noopener">pota.app/all_parks_ext.csv</a> (File → Save As), then upload — or paste its contents below. Cached in your browser after first load.</div>
+  <div class="drop" id="dropDb">Drop all_parks_ext.csv here or click to browse</div>
+  <input type="file" id="fileDb" accept=".csv,text/csv" hidden>
+  <button class="ghost" id="btnFetchDb">Try fetching from pota.app</button>
+  <textarea id="pasteDb" placeholder="…or paste all_parks_ext.csv contents here"></textarea>
+  <button class="ghost" id="btnPasteDb">Use pasted CSV</button>
+  <div class="hint" id="dbStatus"></div>
+  <div class="err" id="persistNote" hidden>Saving is unavailable in this browser (private mode?). The tool still works; it just won't remember your session.</div>
+</section>
+
+<button id="btnFind" disabled>Find Parks Along the Way</button>
+<div class="hint" id="findStatus"></div>
+
+<section id="secResults" hidden>
+  <h2>3. Parks along your route</h2>
+  <div class="stats" id="resultStats"></div>
+  <div class="tabs" id="filterTabs">
+    <button data-f="all">All</button>
+    <button data-f="needed" class="on">Still Needed</button>
+    <button data-f="activated">Activated</button>
+    <button data-f="hunted">Hunted Not Activated</button>
+  </div>
+  <div id="parkList"></div>
+</section>
+
+<section id="secDays" hidden>
+  <h2>4. Route selector &amp; day plan</h2>
+  <p class="hint">Click a stop to include or exclude it. Drive times are rough estimates (55 mph corridor, 40 mph detours).</p>
+  <div class="stats" id="dayStats"></div>
+  <p><button class="ghost" id="btnApplyRec">Apply recommended removals</button>
+     <button class="ghost" id="btnAllStops">Reset to all stops</button></p>
+  <div id="dayGroups"></div>
+  <div id="excludedWrap" hidden><div class="dayhead">Excluded stops (click to re-include)</div><div id="excludedList"></div></div>
+</section>
+
+<section id="secPlan" hidden>
+  <h2>5. Travel plan prompt</h2>
+  <p class="hint">Copy this into claude.ai to get a narrated itinerary with arrival times and activation tips.</p>
+  <textarea id="planText" readonly></textarea>
+  <p><button id="btnCopyPlan">Copy to clipboard</button> <span class="ok-msg" id="copyStatus"></span></p>
+</section>
+
+<p><button class="danger" id="btnReset">Reset / Start Over</button></p>
+</div>
 <script>
 // @LOGIC-START
 const POTA = {};
@@ -373,7 +492,182 @@ function deserializeState(json) {
 POTA.serializeState = serializeState;
 POTA.deserializeState = deserializeState;
 // @LOGIC-END
-// Browser-only wiring goes below this line (Tasks 7–8).
+// ---------- Browser-only wiring ----------
+const $ = id => document.getElementById(id);
+const state = {
+  origin: '', destination: '', departure: '', dwellMin: 60, maxHoursPerDay: 8, detourMi: 15,
+  activated: [], hunted: [], parkDb: [], results: [],
+  originGeo: null, destGeo: null, deselected: [], filter: 'needed'
+};
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function setStatus(id, msg, ok) { const el = $(id); el.textContent = msg; el.className = ok ? 'ok-msg' : 'err'; }
+
+// IndexedDB helpers (park DB is too big for localStorage)
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const q = indexedDB.open('pota-planner', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('kv');
+    q.onsuccess = () => res(q.result);
+    q.onerror = () => rej(q.error);
+  });
+}
+async function idbPut(key, val) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').put(val, key);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const q = db.transaction('kv', 'readonly').objectStore('kv').get(key);
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  });
+}
+async function idbClear() {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').clear();
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+}
+
+// Debounced auto-save of session state
+let saveTimer = null;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem('potaPlanner.v1', serializeState(state)); }
+    catch (e) { $('persistNote').hidden = false; }
+  }, 500);
+}
+
+function readFileText(file, cb) {
+  const r = new FileReader();
+  r.onload = () => cb(r.result);
+  r.onerror = () => cb(null);
+  r.readAsText(file);
+}
+
+function bindUpload(dropId, inputId, handler) {
+  const drop = $(dropId), input = $(inputId);
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('dragover', e => e.preventDefault());
+  drop.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]); });
+  input.addEventListener('change', () => { if (input.files[0]) handler(input.files[0]); });
+}
+
+function maybeEnableFind() { $('btnFind').disabled = !(state.activated.length && state.parkDb.length); }
+
+function onActivatorFile(file) {
+  setStatus('actStatus', 'Parsing…', true);
+  readFileText(file, text => {
+    if (text == null) return setStatus('actStatus', 'Could not read file.', false);
+    state.activated = parseParkRefs(text);
+    if (!state.activated.length) return setStatus('actStatus', 'No park references found — expected activator_parks.csv from pota.app My Stats.', false);
+    $('dropAct').classList.add('ok');
+    setStatus('actStatus', `${state.activated.length} activated parks loaded`, true);
+    maybeEnableFind(); saveSoon();
+  });
+}
+
+function onHunterFile(file) {
+  setStatus('huntStatus', 'Parsing…', true);
+  readFileText(file, text => {
+    if (text == null) return setStatus('huntStatus', 'Could not read file.', false);
+    state.hunted = parseParkRefs(text);
+    if (!state.hunted.length) return setStatus('huntStatus', 'No park references found in that file.', false);
+    $('dropHunt').classList.add('ok');
+    setStatus('huntStatus', `${state.hunted.length} hunted parks loaded`, true);
+    saveSoon();
+  });
+}
+
+function onParkDbText(text, how) {
+  state.parkDb = parseParkDb(text);
+  if (!state.parkDb.length) return setStatus('dbStatus', 'Could not parse park database — expected all_parks_ext.csv with reference/latitude/longitude columns.', false);
+  $('dropDb').classList.add('ok');
+  setStatus('dbStatus', `${state.parkDb.length} parks loaded (${how} ${new Date().toISOString().slice(0, 10)})`, true);
+  idbPut('parkDb', { rows: state.parkDb, fetchedAt: Date.now() }).catch(() => { $('persistNote').hidden = false; });
+  maybeEnableFind();
+}
+
+async function tryFetchDb() {
+  setStatus('dbStatus', 'Fetching from pota.app…', true);
+  try {
+    const res = await fetch('https://pota.app/all_parks_ext.csv');
+    if (!res.ok) throw new Error(res.status);
+    onParkDbText(await res.text(), 'fetched');
+  } catch (e) {
+    setStatus('dbStatus', 'Fetch blocked (expected when opened as a local file) — upload or paste the CSV instead.', false);
+  }
+}
+
+function onFind() {
+  state.origin = $('inOrigin').value; state.destination = $('inDest').value;
+  state.departure = $('inDepart').value;
+  state.dwellMin = +$('inDwell').value || 60;
+  state.maxHoursPerDay = +$('inMaxH').value || 8;
+  state.detourMi = +$('inDetour').value;
+  const o = geocode(state.origin), d = geocode(state.destination);
+  if (!o) return setStatus('findStatus', 'Start location not recognized. Try "City, ST" or "lat, lon".', false);
+  if (!d) return setStatus('findStatus', 'Destination not recognized. Try "City, ST" or "lat, lon".', false);
+  state.originGeo = o; state.destGeo = d;
+  const actSet = new Set(state.activated.map(p => p.ref));
+  const huntSet = new Set(state.hunted.map(p => p.ref));
+  state.results = findParksInRange(state.parkDb, o, d, state.detourMi)
+    .map(p => ({ ...p, status: parkStatus(p.ref, actSet, huntSet), flags: inferFlags(p.name) }));
+  state.deselected = [];
+  if (!state.results.length) setStatus('findStatus', 'No parks in range — try widening the detour slider.', false);
+  else setStatus('findStatus', `${state.results.length} parks within ${state.detourMi} mi of the route`, true);
+  renderResults(); renderDays(); saveSoon();
+}
+
+function renderResults() {
+  const sec = $('secResults');
+  if (!state.results.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  document.querySelectorAll('#filterTabs button').forEach(b => b.classList.toggle('on', b.dataset.f === state.filter));
+  const nAct = state.results.filter(p => p.status === 'activated').length;
+  const nNeed = state.results.filter(p => p.status === 'needed').length;
+  $('resultStats').textContent = `${state.results.length} in range · ${nAct} activated · ${nNeed} still needed`;
+  const shown = state.results.filter(p => state.filter === 'all' ? true : p.status === state.filter);
+  const list = $('parkList'); list.innerHTML = '';
+  for (const p of shown) {
+    const div = document.createElement('div'); div.className = 'card';
+    const badge = p.status === 'activated' ? '<span class="badge b-act">Activated</span>'
+      : p.status === 'hunted' ? '<span class="badge b-hunt">Hunted</span>'
+      : '<span class="badge b-need">Still Needed</span>';
+    const distCls = p.distMi <= 10 ? 'dist-g' : p.distMi <= 20 ? 'dist-y' : 'dist-x';
+    const flags = p.flags.map(f => `<span class="badge b-flag">${esc(f)}</span>`).join('');
+    const acts = p.activations != null ? ` · ${p.activations} activations` : '';
+    div.innerHTML = `<div>
+      <a href="https://pota.app/#/park/${esc(p.ref)}" target="_blank" rel="noopener">${esc(p.name)}</a>
+      <div class="hint">${esc(p.ref)}${acts} · <span class="${distCls}">~${p.distMi} mi off</span></div>
+      <div>${badge}${flags}</div></div>
+      <a href="${buildParkSearchUrl(p.name)}" target="_blank" rel="noopener">Map ↗</a>`;
+    list.appendChild(div);
+  }
+}
+
+function renderDays() { /* replaced in Task 8 */ }
+
+function initUI() {
+  bindUpload('dropAct', 'fileAct', onActivatorFile);
+  bindUpload('dropHunt', 'fileHunt', onHunterFile);
+  bindUpload('dropDb', 'fileDb', f => { setStatus('dbStatus', 'Parsing…', true); readFileText(f, t => t == null ? setStatus('dbStatus', 'Could not read file.', false) : onParkDbText(t, 'uploaded')); });
+  $('btnFetchDb').addEventListener('click', tryFetchDb);
+  $('btnPasteDb').addEventListener('click', () => onParkDbText($('pasteDb').value, 'pasted'));
+  $('inDetour').addEventListener('input', () => { $('detourVal').textContent = $('inDetour').value + ' mi'; });
+  $('btnFind').addEventListener('click', onFind);
+  document.querySelectorAll('#filterTabs button').forEach(b =>
+    b.addEventListener('click', () => { state.filter = b.dataset.f; renderResults(); }));
+}
+document.addEventListener('DOMContentLoaded', initUI);
 </script>
 </body>
 </html>
