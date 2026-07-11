@@ -1342,7 +1342,7 @@ Check:
 3. Upload `tests/fixtures/sample_hunter.csv` → "1 hunted parks loaded".
 4. Upload `tests/fixtures/sample_all_parks.csv` → "9 parks loaded", Find button enables.
 5. Click "Try fetching from pota.app" → status shows the expected blocked-fetch message (or loads if CORS allows).
-6. Enter "Birmingham, AL" → "Mobile, AL", click Find → 8 parks listed (Yellowstone-ish excluded), sorted north to south; Oak Mountain and Meaher show **Activated**, Birmingham Civil Rights shows **Hunted** on the All tab and appears under "Hunted Not Activated"; Mobile-Tensaw Delta shows `boat access?`; the monument/historic parks show `day-use only`; Watercress Darter shows no flags.
+6. Enter "Birmingham, AL" → "Mobile, AL", click Find → 6 parks listed (Yellowstone-ish excluded; Conecuh NF and Confederate Memorial are >15 mi from the straight-line corridor, which cuts west of the real I-65 route — a known v1 approximation), sorted north to south; Oak Mountain and Meaher show **Activated**, Birmingham Civil Rights shows **Hunted** on the All tab and appears under "Hunted Not Activated"; Mobile-Tensaw Delta shows `boat access?`; the monument/historic parks show `day-use only`; Watercress Darter shows no flags.
 7. Filter tabs switch correctly; default is Still Needed.
 8. Each park's name links to pota.app and "Map ↗" opens a Google Maps pin by name.
 9. Bad origin ("Nowheresville, ZZ") → inline error naming accepted formats.
