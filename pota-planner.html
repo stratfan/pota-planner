@@ -334,6 +334,7 @@ function buildTravelPlanPrompt(o) {
   lines.push(`I have grouped my needed parks into ${o.days.length} day(s) below. Keep these day groupings exactly as given — do not re-split them.`);
   o.days.forEach((d, i) => {
     lines.push(`Day ${i + 1} (~${d.hours} h estimated):`);
+    (d.flags || []).forEach(f => lines.push(`  WARNING: ${f}`));
     d.stops.forEach(s => lines.push(
       `- ${s.name} (${s.ref}) ~${s.distMi} mi off route${s.flags && s.flags.length ? ' [' + s.flags.join(', ') + ']' : ''}`));
   });

@@ -69,10 +69,11 @@ test('buildTravelPlanPrompt includes groupings and the do-not-resplit instructio
   const prompt = POTA.buildTravelPlanPrompt({
     origin: 'Birmingham, AL', destination: 'Mobile, AL',
     departure: '2026-07-12T07:00', dwellMin: 60,
-    days: [{ hours: 4.5, stops: [{ ref: 'US-4946', name: 'Oak Mountain State Park', distMi: 2.1, flags: [] }] }]
+    days: [{ hours: 4.5, stops: [{ ref: 'US-4946', name: 'Oak Mountain State Park', distMi: 2.1, flags: [] }], flags: ['US-4946 alone exceeds the daily budget (~9 h)'] }]
   });
   assert.ok(prompt.includes('US-4946'));
   assert.ok(prompt.includes('Day 1'));
   assert.ok(prompt.includes('60 minutes'));
   assert.ok(prompt.includes('do not re-split'));
+  assert.ok(prompt.includes('WARNING: US-4946 alone exceeds the daily budget'));
 });
