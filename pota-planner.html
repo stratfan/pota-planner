@@ -277,6 +277,74 @@ POTA.corridorWaypoints = corridorWaypoints;
 POTA.findParksInRange = findParksInRange;
 POTA.inferFlags = inferFlags;
 POTA.parkStatus = parkStatus;
+
+// --- Google Maps URLs: names only. Encoded lat/lon gets reverse-geocoded into
+// arbitrary street addresses, and ?api=1 silently requires a paid key. ---
+function buildRouteUrl(originLabel, destLabel, parkNames) {
+  if (parkNames.length > 10) return null;
+  const enc = encodeURIComponent;
+  const chain = [...parkNames.map(n => n + ', USA'), destLabel].map(enc).join('+to:');
+  return `https://maps.google.com/maps?saddr=${enc(originLabel)}&daddr=${chain}`;
+}
+
+function buildParkSearchUrl(name) {
+  return `https://www.google.com/maps/search/?query=${encodeURIComponent(name + ', USA')}`;
+}
+
+// --- Day splitting: greedy north-to-south walk against a daily hour budget.
+// Estimates: corridor legs at 55 mph over straight-line x1.2; detours at 40 mph out-and-back. ---
+function splitIntoDays(stops, opts) {
+  const days = [];
+  let cur = null;
+  let prev = opts.originGeo;
+  for (const s of stops) {
+    const corridorMi = haversineMi(prev.lat, prev.lon, s.lat, s.lon) * 1.2;
+    const stopH = corridorMi / 55 + (s.distMi * 2) / 40 + opts.dwellMin / 60;
+    if (!cur || (cur.hours + stopH > opts.maxHours && cur.stops.length > 0)) {
+      cur = { stops: [], hours: 0, flags: [] };
+      days.push(cur);
+    }
+    if (stopH > opts.maxHours) cur.flags.push(`${s.ref} alone exceeds the daily budget (~${Math.round(stopH * 10) / 10} h)`);
+    cur.stops.push({ ...s, legHours: Math.round(stopH * 10) / 10 });
+    cur.hours = Math.round((cur.hours + stopH) * 10) / 10;
+    prev = s;
+  }
+  if (days.length) {
+    const last = days[days.length - 1];
+    const end = last.stops[last.stops.length - 1];
+    const finalH = haversineMi(end.lat, end.lon, opts.destGeo.lat, opts.destGeo.lon) * 1.2 / 55;
+    last.hours = Math.round((last.hours + finalH) * 10) / 10;
+  }
+  return days;
+}
+
+function findPairs(stops) {
+  const pairs = new Set();
+  for (let i = 0; i < stops.length; i++)
+    for (let j = i + 1; j < stops.length; j++)
+      if (haversineMi(stops[i].lat, stops[i].lon, stops[j].lat, stops[j].lon) <= 3) {
+        pairs.add(stops[i].ref); pairs.add(stops[j].ref);
+      }
+  return pairs;
+}
+
+function buildTravelPlanPrompt(o) {
+  const lines = [];
+  lines.push(`I'm driving from ${o.origin} to ${o.destination}, departing ${o.departure || 'in the morning'}. I plan about ${o.dwellMin} minutes per POTA activation.`);
+  lines.push(`I have grouped my needed parks into ${o.days.length} day(s) below. Keep these day groupings exactly as given — do not re-split them.`);
+  o.days.forEach((d, i) => {
+    lines.push(`Day ${i + 1} (~${d.hours} h estimated):`);
+    d.stops.forEach(s => lines.push(
+      `- ${s.name} (${s.ref}) ~${s.distMi} mi off route${s.flags && s.flags.length ? ' [' + s.flags.join(', ') + ']' : ''}`));
+  });
+  lines.push('Please build a numbered driving itinerary with estimated arrival times at each stop, pair parks that share an exit, include activation tips for each park, and flag access or daylight concerns.');
+  return lines.join('\n');
+}
+POTA.buildRouteUrl = buildRouteUrl;
+POTA.buildParkSearchUrl = buildParkSearchUrl;
+POTA.splitIntoDays = splitIntoDays;
+POTA.findPairs = findPairs;
+POTA.buildTravelPlanPrompt = buildTravelPlanPrompt;
 // @LOGIC-END
 // Browser-only wiring goes below this line (Tasks 7–8).
 </script>
