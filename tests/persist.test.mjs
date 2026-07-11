@@ -34,3 +34,7 @@ test('corrupt or missing input returns null', () => {
   assert.equal(POTA.deserializeState(null), null);
   assert.equal(POTA.deserializeState('{"schemaVersion":1}'), null);
 });
+
+test('non-empty results without geo returns null', () => {
+  assert.equal(POTA.deserializeState('{"schemaVersion":1,"results":[{"ref":"US-1"}],"activated":[],"hunted":[],"originGeo":null,"destGeo":null}'), null);
+});

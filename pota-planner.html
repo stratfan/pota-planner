@@ -484,6 +484,7 @@ function deserializeState(json) {
     if (!o || o.schemaVersion !== 1) return null;
     if (!Array.isArray(o.results) || !Array.isArray(o.activated) || !Array.isArray(o.hunted)) return null;
     if (!Array.isArray(o.deselected)) o.deselected = [];
+    if (o.results.length && (!o.originGeo || !o.destGeo)) return null;
     return o;
   } catch (e) {
     return null;
@@ -500,7 +501,7 @@ const state = {
   originGeo: null, destGeo: null, deselected: [], filter: 'needed'
 };
 
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function setStatus(id, msg, ok) { const el = $(id); el.textContent = msg; el.className = ok ? 'ok-msg' : 'err'; }
 
 // IndexedDB helpers (park DB is too big for localStorage)
@@ -588,8 +589,9 @@ function onHunterFile(file) {
 }
 
 function onParkDbText(text, how) {
-  state.parkDb = parseParkDb(text);
-  if (!state.parkDb.length) return setStatus('dbStatus', 'Could not parse park database — expected all_parks_ext.csv with reference/latitude/longitude columns.', false);
+  const parsed = parseParkDb(text);
+  if (!parsed.length) return setStatus('dbStatus', 'Could not parse park database — expected all_parks_ext.csv with reference/latitude/longitude columns.', false);
+  state.parkDb = parsed;
   $('dropDb').classList.add('ok');
   setStatus('dbStatus', `${state.parkDb.length} parks loaded (${how} ${new Date().toISOString().slice(0, 10)})`, true);
   idbPut('parkDb', { rows: state.parkDb, fetchedAt: Date.now() }).catch(() => { $('persistNote').hidden = false; });
@@ -621,7 +623,7 @@ function onFind() {
   const huntSet = new Set(state.hunted.map(p => p.ref));
   state.results = findParksInRange(state.parkDb, o, d, state.detourMi)
     .map(p => ({ ...p, status: parkStatus(p.ref, actSet, huntSet), flags: inferFlags(p.name) }));
-  state.deselected = [];
+  state.deselected = state.deselected.filter(ref => state.results.some(p => p.ref === ref));
   if (!state.results.length) setStatus('findStatus', 'No parks in range — try widening the detour slider.', false);
   else setStatus('findStatus', `${state.results.length} parks within ${state.detourMi} mi of the route`, true);
   renderResults(); renderDays(); saveSoon();
@@ -769,6 +771,19 @@ function initUI() {
   $('btnFetchDb').addEventListener('click', tryFetchDb);
   $('btnPasteDb').addEventListener('click', () => onParkDbText($('pasteDb').value, 'pasted'));
   $('inDetour').addEventListener('input', () => { $('detourVal').textContent = $('inDetour').value + ' mi'; });
+  $('inDwell').addEventListener('input', () => {
+    state.dwellMin = +$('inDwell').value || 60;
+    if (state.results.length) renderDays();
+    saveSoon();
+  });
+  $('inMaxH').addEventListener('input', () => {
+    state.maxHoursPerDay = +$('inMaxH').value || 8;
+    if (state.results.length) renderDays();
+    saveSoon();
+  });
+  $('inOrigin').addEventListener('input', () => { state.origin = $('inOrigin').value; saveSoon(); });
+  $('inDest').addEventListener('input', () => { state.destination = $('inDest').value; saveSoon(); });
+  $('inDepart').addEventListener('input', () => { state.departure = $('inDepart').value; saveSoon(); });
   $('btnFind').addEventListener('click', onFind);
   document.querySelectorAll('#filterTabs button').forEach(b =>
     b.addEventListener('click', () => { state.filter = b.dataset.f; renderResults(); }));
