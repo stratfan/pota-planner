@@ -346,6 +346,32 @@ POTA.buildParkSearchUrl = buildParkSearchUrl;
 POTA.splitIntoDays = splitIntoDays;
 POTA.findPairs = findPairs;
 POTA.buildTravelPlanPrompt = buildTravelPlanPrompt;
+
+// --- Session persistence (pure part). parkDb is excluded: it goes to IndexedDB. ---
+function serializeState(state) {
+  return JSON.stringify({
+    schemaVersion: 1,
+    savedAt: new Date().toISOString(),
+    origin: state.origin, destination: state.destination, departure: state.departure,
+    dwellMin: state.dwellMin, maxHoursPerDay: state.maxHoursPerDay, detourMi: state.detourMi,
+    activated: state.activated, hunted: state.hunted, results: state.results,
+    originGeo: state.originGeo, destGeo: state.destGeo, deselected: state.deselected
+  });
+}
+
+function deserializeState(json) {
+  try {
+    const o = JSON.parse(json);
+    if (!o || o.schemaVersion !== 1) return null;
+    if (!Array.isArray(o.results) || !Array.isArray(o.activated) || !Array.isArray(o.hunted)) return null;
+    if (!Array.isArray(o.deselected)) o.deselected = [];
+    return o;
+  } catch (e) {
+    return null;
+  }
+}
+POTA.serializeState = serializeState;
+POTA.deserializeState = deserializeState;
 // @LOGIC-END
 // Browser-only wiring goes below this line (Tasks 7–8).
 </script>
