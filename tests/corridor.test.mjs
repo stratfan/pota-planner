@@ -31,6 +31,7 @@ test('findParksInRange includes near parks, excludes far, sorts north to south',
 test('inferFlags: day-use keywords', () => {
   assert.ok(POTA.inferFlags('Birmingham Civil Rights National Monument').includes('day-use only'));
   assert.ok(POTA.inferFlags('Historic Blakeley State Park Historic Site').includes('day-use only'));
+  assert.deepEqual(POTA.inferFlags('Prehistoric Trackway Preserve'), []);
 });
 
 test('inferFlags: boat keywords, without the "darter" false positive', () => {

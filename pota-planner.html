@@ -263,7 +263,7 @@ function inferFlags(name) {
   const n = (name || '').toLowerCase();
   const flags = [];
   if (/\b(island|marsh|delta|bayou)\b/.test(n)) flags.push('boat access?');
-  if (/(historic|monument|memorial|museum|battlefield)/.test(n)) flags.push('day-use only');
+  if (/\b(historic|monument|memorial|museum|battlefield)\b/.test(n)) flags.push('day-use only');
   return flags;
 }
 
