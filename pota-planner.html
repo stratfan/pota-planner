@@ -654,7 +654,113 @@ function renderResults() {
   }
 }
 
-function renderDays() { /* replaced in Task 8 */ }
+function stopCard(p, pairs, excluded) {
+  const div = document.createElement('div');
+  div.className = 'card' + (excluded ? ' off' : '');
+  const rec = p.distMi > 12
+    ? '<span class="badge b-hunt">suggest remove</span>'
+    : '<span class="badge b-act">keep</span>';
+  const pair = pairs.has(p.ref) ? '<span class="badge b-flag">pairs nearby</span>' : '';
+  const flags = p.flags.map(f => `<span class="badge b-flag">${esc(f)}</span>`).join('');
+  div.innerHTML = `<div><strong>${esc(p.name)}</strong>
+    <div class="hint">${esc(p.ref)} · ~${p.distMi} mi off · ~${p.legHours || '?'} h with drive</div>
+    <div>${rec}${pair}${flags}</div></div>
+    <div class="hint">${excluded ? 'excluded' : 'included ✓'}</div>`;
+  div.addEventListener('click', () => {
+    const i = state.deselected.indexOf(p.ref);
+    if (i >= 0) state.deselected.splice(i, 1); else state.deselected.push(p.ref);
+    renderDays(); saveSoon();
+  });
+  return div;
+}
+
+function renderDays() {
+  const sec = $('secDays');
+  const needed = state.results.filter(p => p.status === 'needed');
+  if (!needed.length) { sec.hidden = true; $('secPlan').hidden = true; return; }
+  sec.hidden = false; $('secPlan').hidden = false;
+
+  const selected = needed.filter(p => !state.deselected.includes(p.ref));
+  const excluded = needed.filter(p => state.deselected.includes(p.ref));
+  const days = splitIntoDays(selected, {
+    originGeo: state.originGeo, destGeo: state.destGeo,
+    dwellMin: state.dwellMin, maxHours: state.maxHoursPerDay
+  });
+  const pairs = findPairs(selected);
+  const totalH = days.reduce((a, d) => a + d.hours, 0);
+  $('dayStats').textContent =
+    `${selected.length} of ${needed.length} stops selected · ${days.length} day(s) · ~${Math.round(totalH * 10) / 10} h total (estimates)`;
+
+  const wrap = $('dayGroups'); wrap.innerHTML = '';
+  let prevEnd = state.origin;
+  days.forEach((day, di) => {
+    const isLast = di === days.length - 1;
+    const h = document.createElement('div'); h.className = 'dayhead';
+    h.textContent = `Day ${di + 1} — ${day.stops.length} stop(s) · ~${day.hours} h`;
+    wrap.appendChild(h);
+    day.flags.forEach(f => {
+      const e = document.createElement('div'); e.className = 'err'; e.textContent = '⚠ ' + f;
+      wrap.appendChild(e);
+    });
+    day.stops.forEach(s => wrap.appendChild(stopCard(s, pairs, false)));
+    const names = day.stops.map(s => s.name);
+    const destLabel = isLast ? state.destination : names[names.length - 1] + ', USA';
+    const wps = isLast ? names : names.slice(0, -1);
+    const url = buildRouteUrl(prevEnd, destLabel, wps);
+    const p = document.createElement('p');
+    p.innerHTML = url
+      ? `<a href="${url}" target="_blank" rel="noopener">Open Day ${di + 1} route in Google Maps ↗</a>`
+      : `<span class="err">Day ${di + 1} has more than 10 stops — exclude ${wps.length - 10} to enable its Maps link.</span>`;
+    wrap.appendChild(p);
+    prevEnd = names.length ? names[names.length - 1] + ', USA' : prevEnd;
+  });
+
+  $('excludedWrap').hidden = !excluded.length;
+  const exList = $('excludedList'); exList.innerHTML = '';
+  excluded.forEach(p => exList.appendChild(stopCard(p, pairs, true)));
+
+  $('planText').value = buildTravelPlanPrompt({
+    origin: state.origin, destination: state.destination,
+    departure: state.departure, dwellMin: state.dwellMin, days
+  });
+}
+
+function applySaved(s) {
+  Object.assign(state, {
+    origin: s.origin, destination: s.destination, departure: s.departure,
+    dwellMin: s.dwellMin, maxHoursPerDay: s.maxHoursPerDay, detourMi: s.detourMi,
+    activated: s.activated, hunted: s.hunted, results: s.results,
+    originGeo: s.originGeo, destGeo: s.destGeo, deselected: s.deselected
+  });
+  $('inOrigin').value = s.origin || ''; $('inDest').value = s.destination || '';
+  $('inDepart').value = s.departure || ''; $('inDwell').value = s.dwellMin;
+  $('inMaxH').value = s.maxHoursPerDay; $('inDetour').value = s.detourMi;
+  $('detourVal').textContent = s.detourMi + ' mi';
+  if (s.activated.length) { $('dropAct').classList.add('ok'); setStatus('actStatus', `${s.activated.length} activated parks (restored)`, true); }
+  if (s.hunted.length) { $('dropHunt').classList.add('ok'); setStatus('huntStatus', `${s.hunted.length} hunted parks (restored)`, true); }
+  if (s.results.length) setStatus('findStatus', `${s.results.length} parks restored from previous session`, true);
+  maybeEnableFind(); renderResults(); renderDays();
+}
+
+function initPersistence() {
+  idbGet('parkDb').then(v => {
+    if (v && v.rows && v.rows.length) {
+      state.parkDb = v.rows;
+      $('dropDb').classList.add('ok');
+      setStatus('dbStatus', `${v.rows.length} parks cached ${new Date(v.fetchedAt).toISOString().slice(0, 10)} — re-upload or re-fetch to refresh`, true);
+      maybeEnableFind();
+    }
+  }).catch(() => {});
+  let saved = null;
+  try { saved = deserializeState(localStorage.getItem('potaPlanner.v1')); } catch (e) {}
+  if (saved && (saved.results.length || saved.activated.length)) {
+    $('restoreText').textContent =
+      `Restore previous session? (${saved.origin || '?'} → ${saved.destination || '?'}, ${saved.results.length} parks found, saved ${(saved.savedAt || '').slice(0, 10)})`;
+    $('restoreBanner').hidden = false;
+    $('btnRestore').onclick = () => { applySaved(saved); $('restoreBanner').hidden = true; };
+    $('btnFresh').onclick = () => { localStorage.removeItem('potaPlanner.v1'); $('restoreBanner').hidden = true; };
+  }
+}
 
 function initUI() {
   bindUpload('dropAct', 'fileAct', onActivatorFile);
@@ -666,6 +772,23 @@ function initUI() {
   $('btnFind').addEventListener('click', onFind);
   document.querySelectorAll('#filterTabs button').forEach(b =>
     b.addEventListener('click', () => { state.filter = b.dataset.f; renderResults(); }));
+  $('btnApplyRec').addEventListener('click', () => {
+    state.deselected = state.results.filter(p => p.status === 'needed' && p.distMi > 12).map(p => p.ref);
+    renderDays(); saveSoon();
+  });
+  $('btnAllStops').addEventListener('click', () => { state.deselected = []; renderDays(); saveSoon(); });
+  $('btnCopyPlan').addEventListener('click', () => {
+    const ta = $('planText'); ta.select();
+    const done = () => { $('copyStatus').textContent = 'Copied!'; setTimeout(() => $('copyStatus').textContent = '', 2000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(done, () => { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  });
+  $('btnReset').addEventListener('click', () => {
+    if (!confirm('Clear everything, including the cached park database?')) return;
+    localStorage.removeItem('potaPlanner.v1');
+    idbClear().catch(() => {}).then(() => location.reload());
+  });
+  initPersistence();
 }
 document.addEventListener('DOMContentLoaded', initUI);
 </script>
