@@ -17,7 +17,7 @@
 - Google Maps route links use **place names, never coordinates** (`?saddr=...&daddr=A+to:B+to:DEST` format); append `, USA` to park names. Never use the `?api=1` format for directions.
 - All external links are plain `<a target="_blank" rel="noopener">` tags — never `window.open()`.
 - Code between `// @LOGIC-START` and `// @LOGIC-END` must not reference `window`, `document`, `localStorage`, `indexedDB`, or any DOM API. Every function defined there is registered on `POTA` (e.g. `POTA.geocode = geocode;`).
-- Tests run with `node --test tests/` (Node 18+; v24 confirmed on this machine).
+- Tests run with `node --test` (Node 18+; v24 confirmed on this machine).
 - localStorage key is `potaPlanner.v1` with `schemaVersion: 1`. IndexedDB database `pota-planner`, object store `kv`, park DB under key `parkDb`.
 - Commit after every task with a conventional-commit message ending in the Claude co-author trailer.
 
@@ -61,7 +61,7 @@ export const POTA = new Function(`"use strict";${m[1]};return POTA;`)();
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — harness throws `ENOENT` because `pota-planner.html` doesn't exist yet.
 
 - [ ] **Step 3: Create the HTML skeleton**
@@ -96,7 +96,7 @@ const POTA = {};
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS, 1 test.
 
 - [ ] **Step 5: Commit**
@@ -172,7 +172,7 @@ test('unknown place returns null', () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: geocode tests FAIL with `POTA.geocode is not a function`.
 
 - [ ] **Step 3: Implement inside the `@LOGIC` region**
@@ -309,7 +309,7 @@ POTA.geocode = geocode;
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS (smoke + 8 geocode tests).
 
 - [ ] **Step 5: Commit**
@@ -406,7 +406,7 @@ test('parseParkDb on missing required columns returns []', () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: csv tests FAIL with `POTA.parseParkRefs is not a function`.
 
 - [ ] **Step 3: Implement inside the `@LOGIC` region**
@@ -493,7 +493,7 @@ POTA.parseParkDb = parseParkDb;
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS (all tests so far).
 
 - [ ] **Step 5: Commit**
@@ -578,7 +578,7 @@ test('parkStatus precedence: activated > hunted > needed', () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: corridor tests FAIL with `POTA.haversineMi is not a function`.
 
 - [ ] **Step 3: Implement inside the `@LOGIC` region**
@@ -648,7 +648,7 @@ POTA.parkStatus = parkStatus;
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -764,7 +764,7 @@ test('buildTravelPlanPrompt includes groupings and the do-not-resplit instructio
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: plan tests FAIL with `POTA.buildRouteUrl is not a function`.
 
 - [ ] **Step 3: Implement inside the `@LOGIC` region**
@@ -843,7 +843,7 @@ POTA.buildTravelPlanPrompt = buildTravelPlanPrompt;
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -914,7 +914,7 @@ test('corrupt or missing input returns null', () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: persist tests FAIL with `POTA.serializeState is not a function`.
 
 - [ ] **Step 3: Implement inside the `@LOGIC` region**
@@ -951,7 +951,7 @@ POTA.deserializeState = deserializeState;
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS — full suite green (5 test files).
 
 - [ ] **Step 5: Commit**
@@ -1329,7 +1329,7 @@ Also delete the `<p id="placeholder">…</p>` line if it survived Step 3.
 
 - [ ] **Step 5: Run the full test suite (regression check)**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS — the logic region is unchanged; wiring lives outside it.
 
 - [ ] **Step 6: Manual browser verification**
@@ -1342,7 +1342,7 @@ Check:
 3. Upload `tests/fixtures/sample_hunter.csv` → "1 hunted parks loaded".
 4. Upload `tests/fixtures/sample_all_parks.csv` → "9 parks loaded", Find button enables.
 5. Click "Try fetching from pota.app" → status shows the expected blocked-fetch message (or loads if CORS allows).
-6. Enter "Birmingham, AL" → "Mobile, AL", click Find → 8 parks listed (Yellowstone-ish excluded), sorted north to south; Oak Mountain and Meaher show **Activated**, Birmingham Civil Rights shows **Hunted** on the All tab and appears under "Hunted Not Activated"; Mobile-Tensaw Delta shows `boat access?`; the monument/historic parks show `day-use only`; Watercress Darter shows no flags.
+6. Enter "Birmingham, AL" → "Mobile, AL", click Find → 6 parks listed (Yellowstone-ish excluded; Conecuh NF and Confederate Memorial are >15 mi from the straight-line corridor, which cuts west of the real I-65 route — a known v1 approximation), sorted north to south; Oak Mountain and Meaher show **Activated**, Birmingham Civil Rights shows **Hunted** on the All tab and appears under "Hunted Not Activated"; Mobile-Tensaw Delta shows `boat access?`; the monument/historic parks show `day-use only`; Watercress Darter shows no flags.
 7. Filter tabs switch correctly; default is Still Needed.
 8. Each park's name links to pota.app and "Map ↗" opens a Google Maps pin by name.
 9. Bad origin ("Nowheresville, ZZ") → inline error naming accepted formats.
@@ -1509,7 +1509,7 @@ Bindings to add at the end of `initUI` (before its closing brace):
 
 - [ ] **Step 3: Run the full test suite (regression check)**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS — logic region unchanged.
 
 - [ ] **Step 4: Manual browser verification (full spec checklist)**
