@@ -218,6 +218,65 @@ function parseParkDb(text) {
 POTA.parseCsvLine = parseCsvLine;
 POTA.parseParkRefs = parseParkRefs;
 POTA.parseParkDb = parseParkDb;
+
+// --- Corridor math ---
+function haversineMi(lat1, lon1, lat2, lon2) {
+  const R = 3958.8, toR = d => d * Math.PI / 180;
+  const dLat = toR(lat2 - lat1), dLon = toR(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toR(lat1)) * Math.cos(toR(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function corridorWaypoints(o, d, n = 30) {
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts.push([o.lat + (d.lat - o.lat) * t, o.lon + (d.lon - o.lon) * t]);
+  }
+  return pts;
+}
+
+function findParksInRange(parkDb, o, d, maxMi) {
+  const wps = corridorWaypoints(o, d);
+  const latPad = maxMi / 69 + 0.05;
+  const midLatRad = ((o.lat + d.lat) / 2) * Math.PI / 180;
+  const lonPad = maxMi / (69 * Math.max(0.2, Math.cos(midLatRad))) + 0.05;
+  const minLat = Math.min(o.lat, d.lat) - latPad, maxLat = Math.max(o.lat, d.lat) + latPad;
+  const minLon = Math.min(o.lon, d.lon) - lonPad, maxLon = Math.max(o.lon, d.lon) + lonPad;
+  const out = [];
+  for (const p of parkDb) {
+    if (p.lat < minLat || p.lat > maxLat || p.lon < minLon || p.lon > maxLon) continue;
+    let best = Infinity;
+    for (const [la, lo] of wps) {
+      const dmi = haversineMi(p.lat, p.lon, la, lo);
+      if (dmi < best) best = dmi;
+    }
+    if (best <= maxMi) out.push({ ...p, distMi: Math.round(best * 10) / 10 });
+  }
+  out.sort((a, b) => b.lat - a.lat);
+  return out;
+}
+
+// --- Heuristic flags (keyword-based; kept conservative after the "Darter" false positive) ---
+function inferFlags(name) {
+  const n = (name || '').toLowerCase();
+  const flags = [];
+  if (/\b(island|marsh|delta|bayou)\b/.test(n)) flags.push('boat access?');
+  if (/(historic|monument|memorial|museum|battlefield)/.test(n)) flags.push('day-use only');
+  return flags;
+}
+
+function parkStatus(ref, activatedSet, huntedSet) {
+  if (activatedSet.has(ref)) return 'activated';
+  if (huntedSet.has(ref)) return 'hunted';
+  return 'needed';
+}
+POTA.haversineMi = haversineMi;
+POTA.corridorWaypoints = corridorWaypoints;
+POTA.findParksInRange = findParksInRange;
+POTA.inferFlags = inferFlags;
+POTA.parkStatus = parkStatus;
 // @LOGIC-END
 // Browser-only wiring goes below this line (Tasks 7–8).
 </script>
