@@ -479,7 +479,8 @@ function serializeState(state) {
     origin: state.origin, destination: state.destination, departure: state.departure,
     dwellMin: state.dwellMin, maxHoursPerDay: state.maxHoursPerDay, detourMi: state.detourMi,
     activated: state.activated, hunted: state.hunted, results: state.results,
-    originGeo: state.originGeo, destGeo: state.destGeo, deselected: state.deselected
+    originGeo: state.originGeo, destGeo: state.destGeo, deselected: state.deselected,
+    corridorType: state.corridorType
   });
 }
 
@@ -489,6 +490,7 @@ function deserializeState(json) {
     if (!o || o.schemaVersion !== 1) return null;
     if (!Array.isArray(o.results) || !Array.isArray(o.activated) || !Array.isArray(o.hunted)) return null;
     if (!Array.isArray(o.deselected)) o.deselected = [];
+    if (o.corridorType !== 'route' && o.corridorType !== 'straight') o.corridorType = 'straight';
     if (o.results.length && (!o.originGeo || !o.destGeo)) return null;
     return o;
   } catch (e) {
