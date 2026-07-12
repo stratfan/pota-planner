@@ -559,15 +559,22 @@ async function idbClear() {
   });
 }
 
-// Debounced auto-save of session state
+// Debounced auto-save of session state, flushed on page hide so a pending
+// write can't be lost when the tab is closed or a mobile browser kills the page.
 let saveTimer = null;
+function doSave() {
+  try { localStorage.setItem('potaPlanner.v1', serializeState(state)); }
+  catch (e) { $('persistNote').hidden = false; }
+}
 function saveSoon() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem('potaPlanner.v1', serializeState(state)); }
-    catch (e) { $('persistNote').hidden = false; }
-  }, 500);
+  saveTimer = setTimeout(() => { saveTimer = null; doSave(); }, 500);
 }
+function flushSave() {
+  if (saveTimer !== null) { clearTimeout(saveTimer); saveTimer = null; doSave(); }
+}
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
 function readFileText(file, cb) {
   const r = new FileReader();
