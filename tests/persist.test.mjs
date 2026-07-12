@@ -38,3 +38,10 @@ test('corrupt or missing input returns null', () => {
 test('non-empty results without geo returns null', () => {
   assert.equal(POTA.deserializeState('{"schemaVersion":1,"results":[{"ref":"US-1"}],"activated":[],"hunted":[],"originGeo":null,"destGeo":null}'), null);
 });
+
+test('corridorType round-trips and defaults to straight on legacy saves', () => {
+  const json = POTA.serializeState({ ...STATE, corridorType: 'route' });
+  assert.equal(POTA.deserializeState(json).corridorType, 'route');
+  const legacy = POTA.deserializeState('{"schemaVersion":1,"results":[],"activated":[],"hunted":[]}');
+  assert.equal(legacy.corridorType, 'straight');
+});

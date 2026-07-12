@@ -357,13 +357,17 @@ function corridorWaypoints(o, d, n = 30) {
   return pts;
 }
 
-function findParksInRange(parkDb, o, d, maxMi) {
-  const wps = corridorWaypoints(o, d);
+function findParksInRange(parkDb, o, d, maxMi, waypoints) {
+  const wps = (waypoints && waypoints.length) ? waypoints : corridorWaypoints(o, d);
   const latPad = maxMi / 69 + 0.05;
   const midLatRad = ((o.lat + d.lat) / 2) * Math.PI / 180;
   const lonPad = maxMi / (69 * Math.max(0.2, Math.cos(midLatRad))) + 0.05;
-  const minLat = Math.min(o.lat, d.lat) - latPad, maxLat = Math.max(o.lat, d.lat) + latPad;
-  const minLon = Math.min(o.lon, d.lon) - lonPad, maxLon = Math.max(o.lon, d.lon) + lonPad;
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const [la, lo] of wps) {
+    if (la < minLat) minLat = la; if (la > maxLat) maxLat = la;
+    if (lo < minLon) minLon = lo; if (lo > maxLon) maxLon = lo;
+  }
+  minLat -= latPad; maxLat += latPad; minLon -= lonPad; maxLon += lonPad;
   const out = [];
   for (const p of parkDb) {
     if (p.lat < minLat || p.lat > maxLat || p.lon < minLon || p.lon > maxLon) continue;
@@ -475,7 +479,8 @@ function serializeState(state) {
     origin: state.origin, destination: state.destination, departure: state.departure,
     dwellMin: state.dwellMin, maxHoursPerDay: state.maxHoursPerDay, detourMi: state.detourMi,
     activated: state.activated, hunted: state.hunted, results: state.results,
-    originGeo: state.originGeo, destGeo: state.destGeo, deselected: state.deselected
+    originGeo: state.originGeo, destGeo: state.destGeo, deselected: state.deselected,
+    corridorType: state.corridorType
   });
 }
 
@@ -485,6 +490,7 @@ function deserializeState(json) {
     if (!o || o.schemaVersion !== 1) return null;
     if (!Array.isArray(o.results) || !Array.isArray(o.activated) || !Array.isArray(o.hunted)) return null;
     if (!Array.isArray(o.deselected)) o.deselected = [];
+    if (o.corridorType !== 'route' && o.corridorType !== 'straight') o.corridorType = 'straight';
     if (o.results.length && (!o.originGeo || !o.destGeo)) return null;
     return o;
   } catch (e) {
@@ -493,14 +499,29 @@ function deserializeState(json) {
 }
 POTA.serializeState = serializeState;
 POTA.deserializeState = deserializeState;
+
+// --- Route downsampling: GeoJSON [lon, lat] pairs -> n evenly spaced [lat, lon] waypoints ---
+function downsampleRoute(coords, n = 150) {
+  if (!coords || coords.length < 2) return [];
+  if (coords.length <= n) return coords.map(c => [c[1], c[0]]);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const idx = Math.round(i * (coords.length - 1) / (n - 1));
+    out.push([coords[idx][1], coords[idx][0]]);
+  }
+  return out;
+}
+POTA.downsampleRoute = downsampleRoute;
 // @LOGIC-END
 // ---------- Browser-only wiring ----------
 const $ = id => document.getElementById(id);
 const state = {
   origin: '', destination: '', departure: '', dwellMin: 60, maxHoursPerDay: 8, detourMi: 15,
   activated: [], hunted: [], parkDb: [], results: [],
-  originGeo: null, destGeo: null, deselected: [], filter: 'needed'
+  originGeo: null, destGeo: null, deselected: [], filter: 'needed', corridorType: 'straight'
 };
+
+let findInFlight = false;
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function setStatus(id, msg, ok) { const el = $(id); el.textContent = msg; el.className = ok ? 'ok-msg' : 'err'; }
@@ -563,7 +584,7 @@ function bindUpload(dropId, inputId, handler) {
   input.addEventListener('change', () => { if (input.files[0]) handler(input.files[0]); });
 }
 
-function maybeEnableFind() { $('btnFind').disabled = !(state.activated.length && state.parkDb.length); }
+function maybeEnableFind() { $('btnFind').disabled = findInFlight || !(state.activated.length && state.parkDb.length); }
 
 function onActivatorFile(file) {
   setStatus('actStatus', 'Parsing…', true);
@@ -610,7 +631,31 @@ async function tryFetchDb() {
   }
 }
 
-function onFind() {
+// One OSRM public-server call per Find; any failure -> null (straight-line fallback).
+async function fetchRoute(o, d) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${d.lon},${d.lat}?overview=full&geometries=geojson`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) { console.info('Routing unavailable (HTTP ' + res.status + '), using straight-line corridor'); return null; }
+    const json = await res.json();
+    if (!json || json.code !== 'Ok' || !json.routes || !json.routes[0] ||
+        !json.routes[0].geometry || !json.routes[0].geometry.coordinates) {
+      console.info('Routing unavailable (unexpected response), using straight-line corridor');
+      return null;
+    }
+    const wps = downsampleRoute(json.routes[0].geometry.coordinates, 150);
+    return wps.length >= 2 ? wps : null;
+  } catch (e) {
+    console.info('Routing unavailable, using straight-line corridor:', e.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function onFind() {
   state.origin = $('inOrigin').value; state.destination = $('inDest').value;
   state.departure = $('inDepart').value;
   state.dwellMin = +$('inDwell').value || 60;
@@ -620,13 +665,22 @@ function onFind() {
   if (!o) return setStatus('findStatus', 'Start location not recognized. Try "City, ST" or "lat, lon".', false);
   if (!d) return setStatus('findStatus', 'Destination not recognized. Try "City, ST" or "lat, lon".', false);
   state.originGeo = o; state.destGeo = d;
+  const btn = $('btnFind');
+  findInFlight = true; btn.textContent = 'Finding…'; maybeEnableFind();
+  let waypoints = null;
+  try { waypoints = await fetchRoute(o, d); }
+  finally { findInFlight = false; btn.textContent = 'Find Parks Along the Way'; maybeEnableFind(); }
+  state.corridorType = waypoints ? 'route' : 'straight';
   const actSet = new Set(state.activated.map(p => p.ref));
   const huntSet = new Set(state.hunted.map(p => p.ref));
-  state.results = findParksInRange(state.parkDb, o, d, state.detourMi)
+  state.results = findParksInRange(state.parkDb, o, d, state.detourMi, waypoints || undefined)
     .map(p => ({ ...p, status: parkStatus(p.ref, actSet, huntSet), flags: inferFlags(p.name) }));
   state.deselected = state.deselected.filter(ref => state.results.some(p => p.ref === ref));
+  const where = state.corridorType === 'route'
+    ? 'of the driving route'
+    : 'of the straight-line corridor (routing service unreachable)';
   if (!state.results.length) setStatus('findStatus', 'No parks in range — try widening the detour slider.', false);
-  else setStatus('findStatus', `${state.results.length} parks within ${state.detourMi} mi of the route`, true);
+  else setStatus('findStatus', `${state.results.length} parks within ${state.detourMi} mi ${where}`, true);
   renderResults(); renderDays(); saveSoon();
 }
 
@@ -733,7 +787,7 @@ function applySaved(s) {
     origin: s.origin, destination: s.destination, departure: s.departure,
     dwellMin: s.dwellMin, maxHoursPerDay: s.maxHoursPerDay, detourMi: s.detourMi,
     activated: s.activated, hunted: s.hunted, results: s.results,
-    originGeo: s.originGeo, destGeo: s.destGeo, deselected: s.deselected
+    originGeo: s.originGeo, destGeo: s.destGeo, deselected: s.deselected, corridorType: s.corridorType
   });
   $('inOrigin').value = s.origin || ''; $('inDest').value = s.destination || '';
   $('inDepart').value = s.departure || ''; $('inDwell').value = s.dwellMin;
