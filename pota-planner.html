@@ -521,6 +521,8 @@ const state = {
   originGeo: null, destGeo: null, deselected: [], filter: 'needed', corridorType: 'straight'
 };
 
+let findInFlight = false;
+
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function setStatus(id, msg, ok) { const el = $(id); el.textContent = msg; el.className = ok ? 'ok-msg' : 'err'; }
 
@@ -582,7 +584,7 @@ function bindUpload(dropId, inputId, handler) {
   input.addEventListener('change', () => { if (input.files[0]) handler(input.files[0]); });
 }
 
-function maybeEnableFind() { $('btnFind').disabled = !(state.activated.length && state.parkDb.length); }
+function maybeEnableFind() { $('btnFind').disabled = findInFlight || !(state.activated.length && state.parkDb.length); }
 
 function onActivatorFile(file) {
   setStatus('actStatus', 'Parsing…', true);
@@ -636,10 +638,13 @@ async function fetchRoute(o, d) {
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) return null;
+    if (!res.ok) { console.info('Routing unavailable (HTTP ' + res.status + '), using straight-line corridor'); return null; }
     const json = await res.json();
     if (!json || json.code !== 'Ok' || !json.routes || !json.routes[0] ||
-        !json.routes[0].geometry || !json.routes[0].geometry.coordinates) return null;
+        !json.routes[0].geometry || !json.routes[0].geometry.coordinates) {
+      console.info('Routing unavailable (unexpected response), using straight-line corridor');
+      return null;
+    }
     const wps = downsampleRoute(json.routes[0].geometry.coordinates, 150);
     return wps.length >= 2 ? wps : null;
   } catch (e) {
@@ -661,10 +666,10 @@ async function onFind() {
   if (!d) return setStatus('findStatus', 'Destination not recognized. Try "City, ST" or "lat, lon".', false);
   state.originGeo = o; state.destGeo = d;
   const btn = $('btnFind');
-  btn.disabled = true; btn.textContent = 'Finding…';
+  findInFlight = true; btn.textContent = 'Finding…'; maybeEnableFind();
   let waypoints = null;
   try { waypoints = await fetchRoute(o, d); }
-  finally { btn.textContent = 'Find Parks Along the Way'; btn.disabled = false; }
+  finally { findInFlight = false; btn.textContent = 'Find Parks Along the Way'; maybeEnableFind(); }
   state.corridorType = waypoints ? 'route' : 'straight';
   const actSet = new Set(state.activated.map(p => p.ref));
   const huntSet = new Set(state.hunted.map(p => p.ref));
