@@ -493,6 +493,19 @@ function deserializeState(json) {
 }
 POTA.serializeState = serializeState;
 POTA.deserializeState = deserializeState;
+
+// --- Route downsampling: GeoJSON [lon, lat] pairs -> n evenly spaced [lat, lon] waypoints ---
+function downsampleRoute(coords, n = 150) {
+  if (!coords || coords.length < 2) return [];
+  if (coords.length <= n) return coords.map(c => [c[1], c[0]]);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const idx = Math.round(i * (coords.length - 1) / (n - 1));
+    out.push([coords[idx][1], coords[idx][0]]);
+  }
+  return out;
+}
+POTA.downsampleRoute = downsampleRoute;
 // @LOGIC-END
 // ---------- Browser-only wiring ----------
 const $ = id => document.getElementById(id);
